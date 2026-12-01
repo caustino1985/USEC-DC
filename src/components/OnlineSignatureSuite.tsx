@@ -16,6 +16,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { EXECUTION_TABS, UNIFIED_DOCUMENT_METADATA } from '../data/unifiedDocumentData';
+import { auditTrailService } from '../services/auditTrailService';
 
 interface SignedRecord {
   tabId: string;
@@ -162,6 +163,16 @@ export const OnlineSignatureSuite: React.FC = () => {
     setJustSignedAlert(`Signature successfully affixed for ${signatoryName} on Tab ${currentTab.tabLetter}: ${currentTab.title}`);
     setTimeout(() => setJustSignedAlert(null), 5000);
     clearCanvas();
+
+    // Log to SEC & Court Record-Keeping Audit Trail
+    auditTrailService.logSignatoryAction({
+      signatoryId: activeSignatory,
+      signatoryName,
+      tabId: currentTab.tabLetter,
+      tabTitle: currentTab.title,
+      signatureType: signatureMode === 'draw' ? 'drawn' : 'typed',
+      pqcHash: newRecord.pqcHash
+    }).catch(err => console.warn('Audit trail logging notice:', err));
   };
 
   // Filter signed records for the selected tab

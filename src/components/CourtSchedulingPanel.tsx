@@ -21,7 +21,8 @@ import {
   Zap,
   Check,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  GitMerge
 } from 'lucide-react';
 import { 
   MASTER_PLEADING_MILESTONES, 
@@ -29,6 +30,9 @@ import {
   CourtAttendee 
 } from '../data/courtSchedulingData';
 import { CourtCalendarEvent } from '../services/googleWorkspaceService';
+import { tylerCaseTrackingService } from '../services/tylerCaseTrackingService';
+import { TylerExtractedHearing } from '../types/tylerCaseTracking';
+import { CaseMappingDashboard } from './CaseMappingDashboard';
 
 interface Props {
   token: string | null;
@@ -49,9 +53,49 @@ export const CourtSchedulingPanel: React.FC<Props> = ({
   onRefreshCalendar,
   existingEvents
 }) => {
+  const [panelSubTab, setPanelSubTab] = useState<'milestones' | 'caseMapping'>('milestones');
   const [filterJurisdiction, setFilterJurisdiction] = useState<'all' | 'state' | 'federal' | 'trust' | 'agency'>('all');
   const [selectedMilestoneId, setSelectedMilestoneId] = useState<string | null>(null);
   
+  // Tyler Tech MDEC Tracking & Auto-population state
+  const [selectedTrackedDocket, setSelectedTrackedDocket] = useState<string>('C-03-CV-26-004128');
+  const [isSyncingMdec, setIsSyncingMdec] = useState<boolean>(false);
+  const [syncStatusMessage, setSyncStatusMessage] = useState<string | null>(null);
+  
+  // Master milestones combining static pleading landmarks with dynamically extracted MDEC hearing appearances
+  const [allMilestones, setAllMilestones] = useState<MasterPleadingMilestone[]>(() => {
+    const extracted = tylerCaseTrackingService.extractAllSchedulingMilestones();
+    const existingIds = new Set(MASTER_PLEADING_MILESTONES.map(m => m.id));
+    const uniqueExtracted = extracted.filter(m => !existingIds.has(m.id));
+    return [...MASTER_PLEADING_MILESTONES, ...uniqueExtracted];
+  });
+
+  // Sync real-time docket updates from Tyler Tech Maryland MDEC
+  const handleSyncDocketAppearances = async (docketNumberToSync: string = selectedTrackedDocket) => {
+    setIsSyncingMdec(true);
+    setSyncStatusMessage(null);
+    try {
+      const result = await tylerCaseTrackingService.syncDocketUpdates(docketNumberToSync);
+      const newlyExtracted = tylerCaseTrackingService.extractAllSchedulingMilestones();
+      
+      setAllMilestones(prev => {
+        const idMap = new Map<string, MasterPleadingMilestone>();
+        // Add existing milestones
+        prev.forEach(m => idMap.set(m.id, m));
+        // Add / update newly extracted
+        newlyExtracted.forEach(m => idMap.set(m.id, m));
+        return Array.from(idMap.values());
+      });
+
+      setSyncStatusMessage(`✓ Pulled live filings for ${result.caseRecord.courtName} (${result.caseRecord.docketNumber}). ${result.caseRecord.extractedHearings.length} court appearance(s) active!`);
+      setTimeout(() => setSyncStatusMessage(null), 6000);
+    } catch (err: any) {
+      setSyncStatusMessage(`Sync failed: ${err.message}`);
+    } finally {
+      setIsSyncingMdec(false);
+    }
+  };
+
   // Custom attendees and time edits mapped by milestone ID
   const [milestoneEdits, setMilestoneEdits] = useState<{
     [id: string]: {
@@ -143,7 +187,7 @@ export const CourtSchedulingPanel: React.FC<Props> = ({
   };
 
   // Filtered milestones
-  const filteredMilestones = MASTER_PLEADING_MILESTONES.filter(m => {
+  const filteredMilestones = allMilestones.filter(m => {
     if (filterJurisdiction === 'all') return true;
     return m.jurisdiction === filterJurisdiction;
   });
@@ -320,41 +364,166 @@ Generated via Google Workspace Legal Hub for Case C-03-CV-26-004128.`,
         </div>
       </div>
 
-      {/* Jurisdiction Filters & Overview Stats */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950 p-3.5 rounded-xl border border-slate-800">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-          <span className="text-xs text-slate-400 font-semibold mr-1 flex items-center gap-1">
-            <Filter className="w-3 h-3 text-slate-500" />
-            <span>Jurisdiction:</span>
-          </span>
-          {[
-            { id: 'all', label: 'All Dockets (6)' },
-            { id: 'state', label: 'Baltimore County (3)' },
-            { id: 'federal', label: 'D.C. Circuit (1)' },
-            { id: 'trust', label: 'Wyoming Trust (1)' },
-            { id: 'agency', label: 'SSA OHO (1)' }
-          ].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setFilterJurisdiction(tab.id as any)}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                filterJurisdiction === tab.id
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+      {/* Subtab Switcher: Milestone Calendar vs Case Mapping Dashboard */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+          <button
+            type="button"
+            onClick={() => setPanelSubTab('milestones')}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              panelSubTab === 'milestones'
+                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5 text-amber-400" />
+            <span>Scheduled Court Appearances</span>
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-800 text-slate-300 font-mono">
+              {allMilestones.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPanelSubTab('caseMapping')}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              panelSubTab === 'caseMapping'
+                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+            }`}
+          >
+            <GitMerge className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Case Mapping &amp; Topology Dashboard</span>
+            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-indigo-950/80 text-indigo-300 border border-indigo-700/50 font-mono">
+              4 Dockets • 2 CUSIPs
+            </span>
+          </button>
         </div>
 
-        <div className="text-xs text-slate-400 flex items-center gap-3">
-          <span className="flex items-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Synced to Calendar: {MASTER_PLEADING_MILESTONES.filter(isMilestoneSynced).length} / {MASTER_PLEADING_MILESTONES.length}</span>
-          </span>
+        <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span className="text-[11px] text-slate-300">Maryland MDEC / Tyler OFS Live</span>
         </div>
       </div>
+
+      {panelSubTab === 'caseMapping' ? (
+        <CaseMappingDashboard 
+          onSelectMilestoneForScheduling={(hearing) => {
+            setPanelSubTab('milestones');
+            setSelectedMilestoneId(hearing.id);
+          }}
+          onNavigateToSchedulingTab={() => setPanelSubTab('milestones')}
+        />
+      ) : (
+        <>
+          {/* Tyler Tech Maryland MDEC Tracking & Auto-population Bar */}
+          <div className="bg-gradient-to-r from-slate-950 via-indigo-950/30 to-slate-950 border border-indigo-800/40 rounded-xl p-4 space-y-3">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-indigo-500/10 border border-indigo-500/30 rounded-lg text-indigo-400">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-white">Maryland Tyler Tech MDEC System API Integration</span>
+                    <span className="text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded">
+                      SYNC READY
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Pull real-time docket entries from Maryland Electronic Courts to auto-populate hearings, summons returns, and show-cause conferences.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5">
+                  <span className="text-[11px] text-slate-400 font-mono">Docket:</span>
+                  <select
+                    value={selectedTrackedDocket}
+                    onChange={(e) => setSelectedTrackedDocket(e.target.value)}
+                    className="bg-transparent text-xs text-white font-mono font-medium focus:outline-none cursor-pointer"
+                  >
+                    <option value="C-03-CV-26-004128" className="bg-slate-900 text-white">
+                      C-03-CV-26-004128 (Baltimore County Circuit)
+                    </option>
+                    <option value="24-C-24-008912" className="bg-slate-900 text-white">
+                      24-C-24-008912 (Baltimore City Circuit)
+                    </option>
+                    <option value="ACM-CV-2026-001" className="bg-slate-900 text-white">
+                      ACM-CV-2026-001 (Appellate Court of MD)
+                    </option>
+                    <option value="No. 24-10492" className="bg-slate-900 text-white">
+                      No. 24-10492 (D.C. Circuit Appeals)
+                    </option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleSyncDocketAppearances(selectedTrackedDocket)}
+                  disabled={isSyncingMdec}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition-all shadow-md shadow-indigo-900/30 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingMdec ? 'animate-spin' : ''}`} />
+                  <span>{isSyncingMdec ? 'Syncing Docket...' : 'Pull Filings & Auto-Populate'}</span>
+                </button>
+
+                <a
+                  href="https://maryland.tylertech.cloud/OfsWeb/Home"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg border border-slate-700 transition-colors"
+                  title="Open Maryland Odyssey File & Serve Portal"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            </div>
+
+            {syncStatusMessage && (
+              <div className="flex items-center gap-2 p-2.5 bg-emerald-950/60 border border-emerald-500/40 rounded-lg text-xs text-emerald-200 animate-fadeIn">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{syncStatusMessage}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Jurisdiction Filters & Overview Stats */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+              <span className="text-xs text-slate-400 font-semibold mr-1 flex items-center gap-1">
+                <Filter className="w-3 h-3 text-slate-500" />
+                <span>Jurisdiction:</span>
+              </span>
+              {[
+                { id: 'all', label: `All Dockets (${allMilestones.length})` },
+                { id: 'state', label: 'Baltimore County' },
+                { id: 'federal', label: 'D.C. Circuit' },
+                { id: 'trust', label: 'Wyoming Trust' },
+                { id: 'agency', label: 'SSA OHO' }
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setFilterJurisdiction(tab.id as any)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    filterJurisdiction === tab.id
+                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="text-xs text-slate-400 flex items-center gap-3">
+              <span className="flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Synced to Calendar: {allMilestones.filter(isMilestoneSynced).length} / {allMilestones.length}</span>
+              </span>
+            </div>
+          </div>
 
       {/* Milestones Cards List */}
       <div className="space-y-4">
@@ -622,6 +791,8 @@ Generated via Google Workspace Legal Hub for Case C-03-CV-26-004128.`,
           );
         })}
       </div>
+      </>
+      )}
 
       {/* Custom Docket Date Modal */}
       {isCustomModalOpen && (

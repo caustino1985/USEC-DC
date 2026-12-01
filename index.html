@@ -40,7 +40,7 @@
                 dispatchEvent: function() { return true; }
               };
             }
-            return new RealWebSocket(url, protocols);
+            return protocols !== undefined ? new RealWebSocket(url, protocols) : new RealWebSocket(url);
           };
           window.WebSocket.prototype = RealWebSocket.prototype;
           window.WebSocket.OPEN = RealWebSocket.OPEN || 1;

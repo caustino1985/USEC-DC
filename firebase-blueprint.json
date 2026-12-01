@@ -1,103 +1,60 @@
 {
   "entities": {
-    "UserProfile": {
-      "title": "UserProfile",
-      "description": "User profile with role and preferences",
+    "PleadingMilestone": {
+      "title": "PleadingMilestone",
+      "description": "Court appearance or scheduling milestone",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "maxLength": 128 },
-        "email": { "type": "string", "maxLength": 256 },
-        "displayName": { "type": "string", "maxLength": 128 },
-        "role": { "type": "string", "enum": ["trustee", "co_trustee", "counsel", "fiduciary", "viewer"] },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "id": { "type": "string" },
+        "docketNumber": { "type": "string" },
+        "milestoneTitle": { "type": "string" },
+        "scheduledDate": { "type": "string" },
+        "jurisdiction": { "type": "string" },
+        "courtName": { "type": "string" },
+        "location": { "type": "string" }
       },
-      "required": ["uid", "email", "role"]
+      "required": ["id", "docketNumber", "milestoneTitle", "scheduledDate"]
     },
-    "LegalCase": {
-      "title": "LegalCase",
-      "description": "Consolidated court case tracking record",
+    "CusipRecord": {
+      "title": "CusipRecord",
+      "description": "User entered CUSIP and auto-generated trust documents",
       "type": "object",
       "properties": {
-        "caseNumber": { "type": "string", "maxLength": 64 },
-        "court": { "type": "string", "maxLength": 128 },
-        "venue": { "type": "string", "maxLength": 64 },
-        "status": { "type": "string", "maxLength": 64 },
-        "claimValue": { "type": "number" },
-        "sharesAllocated": { "type": "number" },
-        "updatedAt": { "type": "string" },
-        "updatedBy": { "type": "string", "maxLength": 128 }
+        "id": { "type": "string" },
+        "cusip": { "type": "string" },
+        "issuerName": { "type": "string" },
+        "shares": { "type": "number" },
+        "createdAt": { "type": "string" }
       },
-      "required": ["caseNumber", "court", "status"]
+      "required": ["id", "cusip", "issuerName"]
     },
-    "DigitalSignature": {
-      "title": "DigitalSignature",
-      "description": "Cryptographically sealed signature record",
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "SEC and court compliance audit trail log",
       "type": "object",
       "properties": {
-        "tabId": { "type": "string", "maxLength": 64 },
-        "signatory": { "type": "string", "enum": ["caustin", "juan"] },
-        "signatoryName": { "type": "string", "maxLength": 128 },
-        "signatureType": { "type": "string", "enum": ["drawn", "typed"] },
-        "pqcHash": { "type": "string", "maxLength": 128 },
-        "signedAt": { "type": "string" },
-        "verified": { "type": "boolean" },
-        "uid": { "type": "string", "maxLength": 128 }
-      },
-      "required": ["tabId", "signatory", "pqcHash", "signedAt", "uid"]
-    },
-    "CourtFiling": {
-      "title": "CourtFiling",
-      "description": "Record of electronic court presentation or filing",
-      "type": "object",
-      "properties": {
-        "recipientCourt": { "type": "string", "maxLength": 128 },
-        "docketNumber": { "type": "string", "maxLength": 64 },
-        "intakeEmail": { "type": "string", "maxLength": 128 },
-        "status": { "type": "string", "maxLength": 64 },
-        "dispatchedAt": { "type": "string" },
-        "receiptId": { "type": "string", "maxLength": 128 },
-        "packetDigest": { "type": "string", "maxLength": 128 },
-        "uid": { "type": "string", "maxLength": 128 }
-      },
-      "required": ["recipientCourt", "docketNumber", "status", "dispatchedAt", "uid"]
-    },
-    "WorkspaceActivity": {
-      "title": "WorkspaceActivity",
-      "description": "Audit log of Google Workspace integrations",
-      "type": "object",
-      "properties": {
-        "service": { "type": "string", "enum": ["drive", "sheets", "gmail", "calendar", "docs", "chat", "meet"] },
-        "action": { "type": "string", "maxLength": 128 },
-        "resourceId": { "type": "string", "maxLength": 256 },
-        "resourceTitle": { "type": "string", "maxLength": 256 },
+        "id": { "type": "string" },
+        "actionType": { "type": "string" },
+        "category": { "type": "string" },
+        "details": { "type": "string" },
         "timestamp": { "type": "string" },
-        "status": { "type": "string", "maxLength": 64 },
-        "uid": { "type": "string", "maxLength": 128 }
+        "userEmail": { "type": "string" }
       },
-      "required": ["service", "action", "timestamp", "uid"]
+      "required": ["id", "actionType", "category", "timestamp"]
     }
   },
   "firestore": {
-    "/users/{userId}": {
-      "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Authenticated user records and roles"
+    "/pleading_milestones/{milestoneId}": {
+      "schema": "PleadingMilestone",
+      "description": "Court milestones and appearances"
     },
-    "/cases/{caseId}": {
-      "schema": { "$ref": "#/entities/LegalCase" },
-      "description": "Consolidated court case registry"
+    "/cusip_records/{recordId}": {
+      "schema": "CusipRecord",
+      "description": "User-configured CUSIPs and assets"
     },
-    "/signatures/{signatureId}": {
-      "schema": { "$ref": "#/entities/DigitalSignature" },
-      "description": "PQC signed agreements and jurat seals"
-    },
-    "/filings/{filingId}": {
-      "schema": { "$ref": "#/entities/CourtFiling" },
-      "description": "Court presentment and delivery verification"
-    },
-    "/workspace_activity/{activityId}": {
-      "schema": { "$ref": "#/entities/WorkspaceActivity" },
-      "description": "Audit ledger for Google Workspace interactions"
+    "/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "System compliance audit trail"
     }
   }
 }

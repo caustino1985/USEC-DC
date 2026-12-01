@@ -48,6 +48,7 @@ import {
   MasterPoolSummary 
 } from '../data/wyomingTrustBeneficiariesData';
 import { TrustBeneficiaryRecord, BeneficiaryVerificationStatus } from '../types/document';
+import { auditTrailService } from '../services/auditTrailService';
 import { auth, db } from '../firebase';
 import { collection, addDoc } from 'firebase/firestore';
 
@@ -146,6 +147,26 @@ export const WyomingLiquidationTrustDashboard: React.FC<Props> = () => {
     const targetBen = beneficiaries.find(b => b.id === benId);
     showToast(`Updated verification status for ${targetBen?.name || 'Beneficiary'} to ${newStatus}`);
 
+    // Log to SEC & Court Record-Keeping Audit Trail
+    auditTrailService.logTrustModification({
+      actionType: 'BENEFICIARY_ALLOCATION',
+      entityIdentifier: benId,
+      entityTitle: `${targetBen?.name || 'Beneficiary'} Portion Verification`,
+      summary: `Updated trust beneficiary verification status for ${targetBen?.name || 'Beneficiary'} to "${newStatus}" under Wyoming Statutory Trust Act.`,
+      details: {
+        beneficiaryId: benId,
+        beneficiaryName: targetBen?.name,
+        poolId: targetBen?.masterPoolId,
+        portionPercent: targetBen?.allocatedPercentage,
+        dollarAmount: targetBen?.allocatedDollars
+      },
+      financialImpact: {
+        faceDebtDollars: targetBen?.allocatedDollars,
+        sharesAllocated: targetBen?.allocatedShares,
+        housingUnitsReserved: targetBen?.housingUnitsAssigned
+      }
+    }).catch(err => console.warn('Audit trail trust notice:', err));
+
     // Log to Firestore if authenticated
     try {
       const user = auth.currentUser;
@@ -180,6 +201,20 @@ export const WyomingLiquidationTrustDashboard: React.FC<Props> = () => {
             verifiedBy: 'Consolidated BNY Mellon DTC & Baltimore MDEC Audit Pass'
           })));
           showToast('All 12 Active Trust Beneficiary Records & Portions Verified & Cleared via MDEC & DTC Bridge.');
+
+          // Log omnibus trust audit to SEC 17a-4 audit trail
+          auditTrailService.logTrustModification({
+            actionType: 'TRUST_SCHEDULE_REVISED',
+            entityIdentifier: 'WY-TRUST-SCHEDULE-A',
+            entityTitle: 'Omnibus Wyoming Trust Beneficiary Schedule Clearance',
+            summary: 'Completed full compliance audit pass verifying all 12 active trust beneficiary allocations across $500M senior estate.',
+            financialImpact: {
+              faceDebtDollars: 500000000,
+              sharesAllocated: 45850000,
+              housingUnitsReserved: 30
+            }
+          }).catch(e => console.warn('Audit trail notice:', e));
+
           return 100;
         }
         return prev + 25;

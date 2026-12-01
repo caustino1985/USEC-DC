@@ -15,6 +15,9 @@ import { EmailDispatchModal } from './components/EmailDispatchModal';
 import { GoogleWorkspaceHub } from './components/GoogleWorkspaceHub';
 import { CaseScienceDataHub } from './components/CaseScienceDataHub';
 import { CustomCusipGeneratorView } from './components/CustomCusipGeneratorView';
+import { DtcClearingView } from './components/DtcClearingView';
+import { AuditTrailView } from './components/AuditTrailView';
+import { NeurotechBioSystemsView } from './components/NeurotechBioSystemsView';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('document');
@@ -95,6 +98,21 @@ export default function App() {
         {/* Custom CUSIP Portfolio & Court-Ready Document Generator */}
         {activeTab === 'customCusip' && (
           <CustomCusipGeneratorView />
+        )}
+
+        {/* DTC Clearing & Settlement Dashboard with D3 Progress Rings */}
+        {activeTab === 'dtcClearing' && (
+          <DtcClearingView />
+        )}
+
+        {/* SEC Rule 17a-4 & Court Record-Keeping Cryptographic Audit Trail */}
+        {activeTab === 'auditTrail' && (
+          <AuditTrailView />
+        )}
+
+        {/* Neurotechnology, Bioinformatics & Engineering Systems (Merged Applet 01f279c9) */}
+        {activeTab === 'neurotech' && (
+          <NeurotechBioSystemsView />
         )}
 
         {/* Google Workspace & Firebase Hub */}

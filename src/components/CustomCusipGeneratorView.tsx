@@ -39,6 +39,7 @@ import {
   PRESET_MUNICIPAL_DEFAULT
 } from '../services/customDocumentGenerator';
 import { validateCusip, calculateCusipCheckDigit, formatCusipSpaced } from '../utils/cusipValidator';
+import { auditTrailService } from '../services/auditTrailService';
 
 export const CustomCusipGeneratorView: React.FC = () => {
   // Active state for CUSIPs and configuration
@@ -173,6 +174,18 @@ export const CustomCusipGeneratorView: React.FC = () => {
     }
     setIsEditorOpen(false);
     setActivePreset('custom');
+
+    // Log to SEC & Court Record-Keeping Audit Trail
+    const sharesCalculated = Math.round(formData.principalAmount * (formData.exchangeRatio || 0.0917));
+    auditTrailService.logCusipGeneration({
+      cusip: formData.cusip,
+      issuer: formData.issuer || 'Custom Enterprise Holdings',
+      seriesDescription: formData.seriesDescription || 'Senior Convertible Debt',
+      principalAmount: formData.principalAmount,
+      exchangeRatio: formData.exchangeRatio || 0.0917,
+      convertedShares: sharesCalculated,
+      actionDescription: editingCusipId ? 'CUSIP Instrument Updated' : 'New CUSIP Registered'
+    }).catch(err => console.warn('Audit trail CUSIP notice:', err));
   };
 
   // Copy document to clipboard
